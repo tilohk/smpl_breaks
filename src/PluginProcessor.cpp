@@ -387,6 +387,84 @@ void SmplBreaksProcessor::setStateInformation (const void* data, int sizeInBytes
     });
 }
 
+// --- presets ----------------------------------------------------------------------------
+
+void SmplBreaksProcessor::applyPreset (const juce::String& name, const std::unordered_map<juce::String, float>& values,
+                                       const std::array<juce::String, params::numSlots>& loopIds)
+{
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+        {
+            const auto it = values.find (rp->getParameterID());
+            const float normalised = it != values.end() ? rp->convertTo0to1 (it->second) : rp->getDefaultValue();
+            rp->setValueNotifyingHost (normalised);
+        }
+    for (int i = 0; i < params::numSlots; ++i)
+        setSlotLoop (i, loopIds[static_cast<size_t> (i)]);
+    apvts.state.setProperty (presetNameId, name, nullptr);
+    sendChangeMessage();
+}
+
+void SmplBreaksProcessor::loadFactoryPreset (int index)
+{
+    const auto& list = presets::factory();
+    if (index < 0 || index >= static_cast<int> (list.size()))
+        return;
+    const auto& preset = list[static_cast<size_t> (index)];
+    std::unordered_map<juce::String, float> values;
+    for (auto& [pid, v] : preset.values)
+        values[pid] = v;
+    std::array<juce::String, params::numSlots> loops;
+    for (int i = 0; i < params::numSlots; ++i)
+    {
+        const char* loop = preset.loops[static_cast<size_t> (i)];
+        loops[static_cast<size_t> (i)] = loop != nullptr ? "factory:" + juce::String (loop) : juce::String();
+        if (! values.count (params::id::slotOn[i]))
+            values[params::id::slotOn[i]] = loop != nullptr ? 1.0f : 0.0f;
+    }
+    applyPreset (preset.name, values, loops);
+}
+
+bool SmplBreaksProcessor::loadUserPreset (const juce::File& file)
+{
+    const auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return false;
+    const auto tree = juce::ValueTree::fromXml (*xml);
+    std::unordered_map<juce::String, float> values;
+    for (const auto& child : tree)
+        if (child.hasProperty ("id") && child.hasProperty ("value"))
+            values[child["id"].toString()] = static_cast<float> (child["value"]);
+    std::array<juce::String, params::numSlots> loops;
+    const auto slots = tree.getChildWithName (slotsId);
+    for (int i = 0; i < params::numSlots; ++i)
+        loops[static_cast<size_t> (i)] = slots.getProperty (slotKey (i)).toString();
+    applyPreset (file.getFileNameWithoutExtension(), values, loops);
+    return true;
+}
+
+bool SmplBreaksProcessor::saveUserPreset (const juce::String& name)
+{
+    const auto clean = juce::File::createLegalFileName (name.trim());
+    if (clean.isEmpty() || ! presets::userDir().createDirectory())
+        return false;
+    apvts.state.setProperty (presetNameId, clean, nullptr);
+    auto state = apvts.copyState();
+    state.setProperty ("version", JucePlugin_VersionString, nullptr);
+    const auto xml = state.createXml();
+    const auto file = presets::userDir().getChildFile (clean + presets::fileExtension);
+    const bool ok = xml != nullptr && xml->writeTo (file);
+    sendChangeMessage();
+    return ok;
+}
+
+juce::Array<juce::File> SmplBreaksProcessor::getUserPresets() const
+{
+    auto files = presets::userDir().findChildFiles (juce::File::findFiles, false, juce::String ("*") + presets::fileExtension);
+    files.sort();
+    return files;
+}
+
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new SmplBreaksProcessor();

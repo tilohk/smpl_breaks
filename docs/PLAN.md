@@ -25,7 +25,7 @@ Built like DubSiren: JUCE 8.0.14, CMake, C++20, VST3 / AU / Standalone (LV2 on L
 - Mostly 2 bars, about 20 % 4-bar loops for longer phrases.
 - Each loop is a stereo file plus a JSON sidecar: tempo, bars, exact hit positions, which drum each hit is.
 - Stored as FLAC (about 45 MB instead of about 75 MB as WAV). The files sit in a content folder next to the plugin, not inside the binary:
-  `~/Library/Application Support/smpl_breaks/Factory` (macOS) or `%APPDATA%\smpl_breaks\Factory` (Windows). The installer copies them there.
+  `~/Library/Application Support/smpl_breaks/Factory` (macOS), `%APPDATA%\smpl_breaks\Factory` (Windows) or `~/.config/smpl_breaks/Factory` (Linux). Every release zip carries them; `install-macos.sh` copies them there.
 - The same generator command always renders the same set (fixed seed), so the library is reproducible.
 
 **User folder**
@@ -127,7 +127,7 @@ See [ui-snapshot.png](ui-snapshot.png).
 - **Controls:** one box without section titles: playback (as wide as one slot; Pitch and Swing, then Slice-sync/Repitch, the Half-time pill and Sequential/Random stacked alike, then the chain knobs Switch and Slice Mix) and the character controls in two columns, split by thin gray lines: rows of four knobs (transients + crunch, repeat, mangle) and a narrow column (filter, distortion, space). Output sits on the slot-header colour (black knob, slim L/R peak meters, limiter light). Every knob row has a group line with its name centred over the controls. Knob arcs show the distance from the neutral setting (Decay Off, Bits 16, Cutoff open for LP: no arc). Orange is kept for what is on or changed. There is no Glitch Amount, Character Mix or Velocity: the first two are always 100 %, velocity is ignored (use host macros to automate).
 - **Waveforms:** slice cuts as ticks, beat and bar lines; the slice playing now is highlighted and slices hit by a glitch flash with a tag (rep, rev, skip, tape, scr) that fades in about a second. The playing slot gets a light tint; empty slots stay neutral (dashed outline and a hint).
 - Same look as audible_spec (Avenir Next title, arc knobs) in the smpl_breaks palette: F2F0EA, 111111, FF4F1F, B9B5AA.
-- About 12 factory presets ("Rolling Amen-ish", "Skippy 2-step", "Drill'n'bass mangle", "Dusty halftime"…).
+- 12 factory presets, level-matched to about −16 dB RMS (Rolling Jungle, Skippy 2-Step, Drill'n'Bass Mangle, Dusty Halftime, Gated Funk, Tape Stop Breaks, Dub Pressure, Frankenbreak, Lo-Fi Crunch, Repitch Rave, Ghost Plate, Stutter Chop), plus Init. User presets are `.smplpreset` files in the app-support Presets folder.
 
 ---
 
@@ -138,7 +138,7 @@ src/
   PluginProcessor.*        transport, MIDI, voice/sequencer glue
   PluginEditor.*
   params/Parameters.h      APVTS layout (all params above)
-  params/Presets.h
+  params/Presets.h         factory presets (in code), user preset folder
   library/LoopLibrary.h    scan factory + user folders, metadata index
   library/LoopLoader.h     background FLAC/WAV loading, prefetch
   library/LoopAnalysis.h   tempo guess + onset detection for user loops
@@ -146,12 +146,14 @@ src/
   engine/Sequencer.h       host-synced step clock, chain switching, slice mix
   engine/GlitchDice.h      position-hashed probability decisions per step
   engine/SliceVoice.h      slice playback: pitch, reverse, repeat, tape stop, fades
-  dsp/TransientShaper.h  dsp/Drive.h  dsp/Crunch.h  dsp/Filter.h  dsp/Limiter.h
+  dsp/TransientShaper.h  dsp/Drive.h  dsp/Crunch.h  dsp/Filter.h  dsp/Space.h  dsp/Limiter.h
   ui/Theme.h  ui/Controls.h  ui/SlotView.h   look-and-feel, knobs/switches/meters, slot strip
 tests/EngineTest.cpp       plain C++ tests (no JUCE)
 tools/breakgen/            loop generator (Python)
 tools/RenderCheck.cpp      offline render (and editor snapshot)
 tools/PerfCheck.cpp        real-time performance check
+packaging/                 install-macos.sh and INSTALL.txt for the release zips
+.github/workflows/build.yml  CI: macOS/Windows/Linux builds, tests, pluginval, auval; draft releases from v* tags
 ```
 
 The audio thread never allocates or locks. Loops reach it as reference-counted buffers swapped in atomically.
@@ -170,7 +172,7 @@ The audio thread never allocates or locks. Loops reach it as reference-counted b
 | 5 | **Glitch:** dice, repeat / reverse / scramble / skip / tape stop / half-time | Same position gives identical output (tested) |
 | 6 | **Character:** transients, drive, crunch, filter | DSP tests (no NaNs or denormals, gain compensation) |
 | 7 | **UI:** slot strip with waveforms, one control box plus output, meters, safety limiter | Snapshot PNGs reviewed by you |
-| 8 | **Presets, packaging, docs:** installer copies factory loops, README, CHANGELOG | Install-and-play test on macOS |
+| 8 | **Presets, packaging, docs:** release zips with the factory loops and an install script (like dub_siren), README, CHANGELOG | Install-and-play test on macOS |
 
 You'll get something playable in your DAW after milestone 3, and each later milestone adds to it.
 
@@ -179,5 +181,5 @@ You'll get something playable in your DAW after milestone 3, and each later mile
 ## 8. Assumptions (tell me if any are wrong)
 
 - macOS first. Windows builds come from CI later, like DubSiren.
-- Factory loops live outside the plugin binary, in the app-support folder.
+- Factory loops live outside the plugin binary, in the user's app-support folder; every release zip carries them and `install-macos.sh` copies them there.
 - Main test host: please tell me which DAW you use most, so I can test sync there first.

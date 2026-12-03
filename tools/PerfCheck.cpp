@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <new>
 #include <random>
+#include <string>
 #include <thread>
 
 // --- allocation counter: counts operator new calls made while `inAudio` is set --------
@@ -165,6 +166,32 @@ int main (int argc, char** argv)
         set (proc, params::id::spaceMix, 0.4f);
     };
 
+    // Warm-up: play every slot for a second first. The very first block touches the loops'
+    // memory for the first time (page faults), which says nothing about steady-state cost, so
+    // its time is not measured. Allocations still count.
+    int warmUpAllocs = 0;
+    {
+        for (int i = 0; i < params::numSlots; ++i)
+            set (proc, params::id::slotOn[i], 1);
+        set (proc, params::id::switchEvery, 0);
+        audioAllocs = 0;
+        for (int b = 0; b < static_cast<int> (sr / block); ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                midi.addEvent (juce::MidiMessage::noteOn (1, 60, 0.9f), 0);
+            inAudio = true;
+            proc.processBlock (buf, midi);
+            inAudio = false;
+            host.ppq += block * host.bpm / 60.0 / sr;
+        }
+        juce::MidiBuffer off;
+        off.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+        proc.processBlock (buf, off);
+        warmUpAllocs = audioAllocs.load();
+        std::printf ("warm-up (1 s, all slots, not timed)  audio-thread allocations %d\n", warmUpAllocs);
+    }
+
     std::vector<Result> results;
     resetParams (proc);
     results.push_back (run ("plain playback", nullptr));
@@ -263,10 +290,15 @@ int main (int argc, char** argv)
         results.push_back (r);
     }
 
-    bool ok = true;
+    // On shared CI machines block times are noise: SMPL_PERF_TIMING=report checks allocations only.
+    const char* timingEnv = std::getenv ("SMPL_PERF_TIMING");
+    const bool checkTiming = timingEnv == nullptr || std::string (timingEnv) != "report";
+    bool ok = warmUpAllocs == 0;
     for (auto& r : results)
-        ok = ok && r.allocs == 0 && r.maxPct < 50.0;
-    std::printf (ok ? "\nperformance OK (no audio-thread allocations, worst block < 50 %% of budget)\n"
-                    : "\nPERFORMANCE PROBLEM (see above)\n");
+        ok = ok && r.allocs == 0 && (! checkTiming || r.maxPct < 50.0);
+    if (! checkTiming)
+        std::printf ("\n(block times reported only: SMPL_PERF_TIMING=report)");
+    std::printf (ok ? "\nperformance OK (no audio-thread allocations%s)\n" : "\nPERFORMANCE PROBLEM (see above)\n",
+                 checkTiming ? ", worst block < 50 % of budget" : "");
     return ok ? 0 : 1;
 }

@@ -1,0 +1,55 @@
+smpl_breaks @VERSION@ - a breakbeat sampler
+https://github.com/tilohk/smpl_breaks
+
+Licensed under the GNU AGPL v3 (see LICENSE). Built with JUCE (AGPLv3).
+
+INSTALL
+=======
+
+The Factory folder holds the 100 factory loops. The plug-in needs them for its
+presets and loop menus, so copy it too (the macOS installer does that for you).
+
+macOS
+-----
+  Easiest: open Terminal (Applications > Utilities), type "bash " (with a space),
+  drag install-macos.sh from this folder into the window and press Enter.
+  It copies the plug-ins into your user plug-in folders and the factory loops into
+  your Application Support folder, unblocks them and puts the standalone app into
+  Applications.
+
+  Or, with the GitHub CLI signed in to an account with access to the repository,
+  run install-macos.sh on its own: it downloads the latest release first.
+
+  By hand:
+    VST3:       copy smpl_breaks.vst3      to ~/Library/Audio/Plug-Ins/VST3/
+    AU:         copy smpl_breaks.component to ~/Library/Audio/Plug-Ins/Components/
+    Standalone: copy smpl_breaks.app       to /Applications/
+    Loops:      copy the Factory folder    to ~/Library/Application Support/smpl_breaks/
+  (~/Library is the Library folder in your home folder, not /Library.)
+  The plug-in is not notarized by Apple, so then run this once in Terminal,
+  otherwise macOS blocks it and your DAW may hang while scanning plug-ins:
+
+    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/smpl_breaks.vst3 ~/Library/Audio/Plug-Ins/Components/smpl_breaks.component /Applications/smpl_breaks.app
+
+  Ableton Live: Settings > Plug-Ins, hold Option and click Rescan. Option also
+  retries plug-ins that failed before (e.g. scanned while still blocked).
+
+  Universal build: Apple Silicon and Intel, macOS 10.13 or newer.
+
+Windows
+-------
+  VST3:       copy the folder smpl_breaks.vst3 to C:\Program Files\Common Files\VST3\
+  Loops:      copy the Factory folder to %APPDATA%\smpl_breaks\
+              (paste %APPDATA% into the Explorer address bar; create smpl_breaks)
+  Standalone: smpl_breaks.exe runs from anywhere.
+  Windows 10/11, 64-bit.
+
+Linux
+-----
+  VST3:       copy smpl_breaks.vst3 to ~/.vst3/
+  LV2:        copy smpl_breaks.lv2  to ~/.lv2/
+  Loops:      copy the Factory folder to ~/.config/smpl_breaks/
+  Standalone: run smpl_breaks from anywhere.
+  64-bit x86, glibc 2.35 or newer (Ubuntu 22.04+, Fedora 36+, ...).
+
+Then rescan plug-ins in your DAW (restart it if it was open).

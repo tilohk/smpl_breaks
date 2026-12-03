@@ -1,0 +1,205 @@
+name: Build
+
+# Builds and tests smpl_breaks on macOS, Windows and Linux: the engine tests, the audio-thread
+# check (no allocations; block times are only reported on shared runners), pluginval at
+# strictness 10 on every plug-in format, and auval for the Audio Unit.
+# The factory loops are rendered once (tools/breakgen, fixed seed) and go into every zip.
+# Pushing a tag "vX.Y.Z" also creates a draft GitHub release with the zipped plug-ins. Publish the
+# draft to make it "latest": packaging/install-macos.sh can then download it with the GitHub CLI.
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  loops:
+    name: Factory loops
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+
+      - name: Render the factory loops
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv -r tools/breakgen/requirements.txt
+          .venv/bin/python -I tools/breakgen/breakgen.py --count 100 --seed 1 --format flac --out Factory
+          test -f Factory/index.json
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: factory-loops
+          path: Factory
+
+  build:
+    name: ${{ matrix.name }}
+    needs: loops
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            cmake_args: -G Ninja "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+          - name: Windows
+            os: windows-2022
+            cmake_args: -G "Visual Studio 17 2022" -A x64
+          - name: Linux
+            os: ubuntu-22.04
+            cmake_args: -G Ninja
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: factory-loops
+          path: Factory
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libjack-jackd2-dev ladspa-sdk \
+            libfreetype-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+            libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libglu1-mesa-dev \
+            mesa-common-dev xvfb
+
+      - name: Install Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Configure
+        shell: bash
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSMPL_COPY_PLUGIN=OFF ${{ matrix.cmake_args }}
+
+      - name: Build
+        shell: bash
+        run: cmake --build build --config Release --parallel --target SmplBreaks_All SmplEngineTest SmplPerfCheck
+
+      - name: Test
+        shell: bash
+        working-directory: build
+        env:
+          SMPL_PERF_TIMING: report
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a ctest -C Release --output-on-failure
+          else
+            ctest -C Release --output-on-failure
+          fi
+
+      - name: Install pluginval
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS)   zip=pluginval_macOS.zip ;   bin=pluginval.app/Contents/MacOS/pluginval ;;
+            Windows) zip=pluginval_Windows.zip ; bin=pluginval.exe ;;
+            Linux)   zip=pluginval_Linux.zip ;   bin=pluginval ;;
+          esac
+          curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/$zip"
+          mkdir -p build/pluginval-bin && unzip -q pluginval.zip -d build/pluginval-bin
+          chmod +x "build/pluginval-bin/$bin" || true
+          echo "PLUGINVAL=$PWD/build/pluginval-bin/$bin" >> "$GITHUB_ENV"
+
+      - name: pluginval
+        shell: bash
+        run: |
+          art=build/SmplBreaks_artefacts/Release
+          plugins=("$art/VST3/smpl_breaks.vst3")
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # macOS only finds Audio Units in the plug-in folders: install it there first.
+            components=~/Library/Audio/Plug-Ins/Components
+            mkdir -p "$components"
+            cp -R "$art/AU/smpl_breaks.component" "$components/"
+            killall -9 AudioComponentRegistrar || true
+            sleep 2
+            plugins+=("$components/smpl_breaks.component")
+          fi
+          [ "$RUNNER_OS" = "Linux" ] && plugins+=("$art/LV2/smpl_breaks.lv2")
+          run=()
+          [ "$RUNNER_OS" = "Linux" ] && run=(xvfb-run -a)
+          for p in "${plugins[@]}"; do
+            echo "::group::pluginval $p"
+            "${run[@]}" "$PLUGINVAL" --strictness-level 10 --validate-in-process --timeout-ms 600000 \
+              --output-dir pluginval-logs --validate "$p"
+            echo "::endgroup::"
+          done
+
+      - name: auval
+        if: runner.os == 'macOS'
+        run: auval -strict -v aumu Smbk Tlhk   # the pluginval step installed the AU
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: pluginval-logs-${{ matrix.name }}
+          path: pluginval-logs
+          if-no-files-found: ignore
+
+      - name: Package
+        shell: bash
+        run: |
+          version=$(sed -n 's/^project(SmplBreaks VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          art=build/SmplBreaks_artefacts/Release
+          out="smpl_breaks-${version}-${{ matrix.name }}"
+          mkdir -p "dist/$out"
+          cp -R "$art/VST3/smpl_breaks.vst3" "dist/$out/"
+          case "$RUNNER_OS" in
+            macOS)
+              cp -R "$art/AU/smpl_breaks.component" "dist/$out/"
+              cp -R "$art/Standalone/smpl_breaks.app" "dist/$out/"
+              # Not notarised: sign ad hoc so the bundles at least carry a valid signature.
+              for b in "dist/$out"/*; do codesign --force --deep --sign - "$b"; done ;;
+            Windows)
+              cp "$art/Standalone/smpl_breaks.exe" "dist/$out/" ;;
+            Linux)
+              cp -R "$art/LV2/smpl_breaks.lv2" "dist/$out/"
+              cp "$art/Standalone/smpl_breaks" "dist/$out/" ;;
+          esac
+          cp -R Factory "dist/$out/"
+          cp README.md CHANGELOG.md LICENSE "dist/$out/"
+          sed "s/@VERSION@/$version/" packaging/INSTALL.txt > "dist/$out/INSTALL.txt"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cp packaging/install-macos.sh "dist/$out/" && chmod +x "dist/$out/install-macos.sh"
+          fi
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z a -tzip "$out.zip" "$out" > /dev/null
+          else ditto -c -k --keepParent "$out" "$out.zip" 2>/dev/null || zip -qry "$out.zip" "$out"; fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: smpl_breaks-${{ matrix.name }}
+          path: dist/*.zip
+
+  release:
+    name: Draft release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: smpl_breaks-*
+          path: dist
+          merge-multiple: true
+      - name: Release notes from the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {p=1; next} /^## \[/ {p=0} p' CHANGELOG.md > notes.md
+      - uses: softprops/action-gh-release@v3
+        with:
+          draft: true
+          body_path: notes.md
+          files: dist/*.zip

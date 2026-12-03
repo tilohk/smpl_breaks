@@ -14,6 +14,89 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
+// The preset menu: factory presets, the user's presets, then Save and the folder. The list
+// is rebuilt each time it opens, so presets copied into the folder show up at once.
+class PresetBox : public juce::ComboBox
+{
+public:
+    static constexpr int userBase = 1000, saveId = 2000, folderId = 2001;
+
+    explicit PresetBox (SmplBreaksProcessor& p) : proc (p)
+    {
+        setTooltip ("Presets");
+        onChange = [this] { picked (getSelectedId()); };
+        showName();
+    }
+
+    void showPopup() override
+    {
+        clear (juce::dontSendNotification);
+        auto* menu = getRootMenu();
+        const auto current = proc.getPresetName();
+        menu->addSectionHeader ("Factory");
+        const auto& factory = presets::factory();
+        for (size_t i = 0; i < factory.size(); ++i)
+            menu->addItem (juce::PopupMenu::Item (factory[i].name).setID (static_cast<int> (i) + 1));
+        userFiles = proc.getUserPresets();
+        menu->addSectionHeader ("User");
+        if (userFiles.isEmpty())
+            menu->addItem (juce::PopupMenu::Item ("(none saved yet)").setEnabled (false));
+        for (int i = 0; i < userFiles.size(); ++i)
+            menu->addItem (juce::PopupMenu::Item (userFiles[i].getFileNameWithoutExtension()).setID (userBase + i));
+        menu->addSeparator();
+        menu->addItem (juce::PopupMenu::Item ("Save preset...").setID (saveId));
+        menu->addItem (juce::PopupMenu::Item ("Show preset folder").setID (folderId));
+        showName();
+        juce::ComboBox::showPopup();
+    }
+
+    // shows the current preset's name (after a load, save or state restore)
+    void showName()
+    {
+        const auto name = proc.getPresetName();
+        setText (name.isNotEmpty() ? name : juce::String ("Init"), juce::dontSendNotification);
+    }
+
+private:
+    void picked (int id)
+    {
+        if (id >= 1 && id <= static_cast<int> (presets::factory().size()))
+            proc.loadFactoryPreset (id - 1);
+        else if (id >= userBase && id < userBase + userFiles.size())
+            proc.loadUserPreset (userFiles[id - userBase]);
+        else if (id == saveId)
+            askName();
+        else if (id == folderId)
+        {
+            presets::userDir().createDirectory();
+            presets::userDir().startAsProcess();
+        }
+        showName();
+    }
+
+    void askName()
+    {
+        auto* window = new juce::AlertWindow ("Save preset", "Name:", juce::MessageBoxIconType::NoIcon, this);
+        window->addTextEditor ("name", proc.getPresetName());
+        window->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+        window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+        juce::Component::SafePointer<PresetBox> self (this);
+        window->enterModalState (true, juce::ModalCallbackFunction::create ([self, window] (int result) {
+                                     if (self == nullptr || result != 1)
+                                         return;
+                                     const auto name = window->getTextEditorContents ("name");
+                                     if (! self->proc.saveUserPreset (name))
+                                         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save preset",
+                                                                                 "Could not save \"" + name + "\".");
+                                     self->showName();
+                                 }),
+                                 true);
+    }
+
+    SmplBreaksProcessor& proc;
+    juce::Array<juce::File> userFiles;
+};
+
 class SmplBreaksEditor : public juce::AudioProcessorEditor,
                          private juce::ChangeListener,
                          private juce::Timer
@@ -69,6 +152,7 @@ private:
     {
         explicit Content (SmplBreaksProcessor& p)
             : s (p.apvts),
+              preset (p),
               rescanButton (ui::IconButton::Icon::rescan, "Rescan loop folders"),
               mode (s, params::id::mode, { "Slice-sync", "Repitch" }),
               pitch (s, params::id::pitch, "Pitch", true),
@@ -99,9 +183,6 @@ private:
               spaceType (s, params::id::spaceType, { "Room", "Plate", "Dub" }),
               output (s, params::id::output, {}, false, true)
         {
-            preset.addItem ("Init", 1);
-            preset.setSelectedId (1, juce::dontSendNotification);
-            preset.setTooltip ("Presets come in a later version");
             addAndMakeVisible (preset);
             folderButton.setTooltip (library::LoopLibrary::userDir().getFullPathName());
             addAndMakeVisible (folderButton);
@@ -337,7 +418,7 @@ private:
         }
 
         juce::AudioProcessorValueTreeState& s;
-        juce::ComboBox preset;
+        PresetBox preset;
         juce::TextButton folderButton { "User folder..." };
         ui::IconButton rescanButton;
         juce::Label title;
@@ -381,6 +462,7 @@ private:
             slot.wave.setLoop (proc.getSlotLoopData (i), proc.getSlotStatus (i));
         }
         content.folderButton.setTooltip (library::LoopLibrary::userDir().getFullPathName());
+        content.preset.showName();
     }
 
     void timerCallback() override

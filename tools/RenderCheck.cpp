@@ -29,7 +29,7 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juce;
     if (argc < 2)
     {
-        std::printf ("usage: SmplRenderCheck <out.wav> [hostBpm] [mode 0|1] [seconds] [loop id]\n");
+        std::printf ("usage: SmplRenderCheck <out.wav> [hostBpm] [mode 0|1, -1 = keep] [seconds] [loop id|-] [param=value ... preset=N snapshot=ui.png]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -46,7 +46,13 @@ int main (int argc, char** argv)
         const juce::String kv (argv[a]);
         const auto key = kv.upToFirstOccurrenceOf ("=", false, false);
         const auto value = kv.fromFirstOccurrenceOf ("=", false, false);
-        if (key == "snapshot")
+        if (key == "preset") // preset=3: load factory preset 3 (0 = Init) before the other settings
+            proc.loadFactoryPreset (value.getIntValue());
+        else if (key == "userpreset") // userpreset=/path/x.smplpreset: load a user preset file
+            std::printf ("user preset %s\n", proc.loadUserPreset (juce::File (value)) ? "loaded" : "NOT loaded");
+        else if (key == "savepreset") // savepreset=name: save the settings so far as a user preset
+            std::printf ("saved preset %s: %s\n", value.toRawUTF8(), proc.saveUserPreset (value) ? "ok" : "FAILED");
+        else if (key == "snapshot")
             snapshot = juce::File::getCurrentWorkingDirectory().getChildFile (value);
         else if (key.startsWith ("slot") && key.length() == 5) // slot2=factory:... fills another slot
             proc.setSlotLoop (key.getLastCharacters (1).getIntValue() - 1, value);
@@ -55,7 +61,7 @@ int main (int argc, char** argv)
         else
             std::printf ("unknown parameter %s\n", key.toRawUTF8());
     }
-    if (auto* p = proc.apvts.getParameter (params::id::mode))
+    if (auto* p = proc.apvts.getParameter (params::id::mode); p != nullptr && mode >= 0) // mode -1: keep the preset's
         p->setValueNotifyingHost (p->convertTo0to1 (static_cast<float> (mode)));
 
     // let the background load finish (its result is delivered on the message thread)
@@ -129,6 +135,6 @@ int main (int argc, char** argv)
         return 1;
     writer->writeFromAudioSampleBuffer (result, 0, total);
     std::printf ("wrote %s  (%.1f s at %.1f BPM, %s, peak %.2f, %s)\n", out.getFullPathName().toRawUTF8(), seconds, bpm,
-                 mode == 0 ? "slice-sync" : "repitch", peak, finite ? "finite" : "NaN!");
+                 juce::roundToInt (proc.apvts.getRawParameterValue (params::id::mode)->load()) == 0 ? "slice-sync" : "repitch", peak, finite ? "finite" : "NaN!");
     return finite && peak > 0.05f ? 0 : 1;
 }

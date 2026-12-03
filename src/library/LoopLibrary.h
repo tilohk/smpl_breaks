@@ -30,6 +30,8 @@ public:
 #endif
         return base.getChildFile ("smpl_breaks");
     }
+    // macOS ~/Library/Application Support/smpl_breaks/Factory, Windows %APPDATA%\smpl_breaks\Factory,
+    // Linux ~/.config/smpl_breaks/Factory (packaging/install-macos.sh puts them there on macOS)
     static juce::File factoryDir() { return appDataDir().getChildFile ("Factory"); }
     static juce::File defaultUserDir() { return appDataDir().getChildFile ("User"); }
     static juce::File cacheDir() { return appDataDir().getChildFile ("Cache"); }

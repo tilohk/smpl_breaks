@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.22)
 
-# macOS: one universal binary that runs from 10.13 on (set before project()).
+# macOS: runs from 10.13 on (set before project()). Local builds are for this Mac's CPU;
+# CI builds the release universal (CMAKE_OSX_ARCHITECTURES="arm64;x86_64").
 set(CMAKE_OSX_DEPLOYMENT_TARGET "10.13" CACHE STRING "Minimum macOS version")
 # Windows: link the C++ runtime statically, so the plugin needs no Visual C++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # The one place the version lives: plugin metadata and bundle versions.
-project(SmplBreaks VERSION 0.1.0 LANGUAGES C CXX)
+project(SmplBreaks VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 
@@ -64,6 +65,7 @@ target_sources(SmplBreaks PRIVATE
         src/dsp/Drive.h
         src/dsp/Filter.h
         src/dsp/Limiter.h
+        src/dsp/Space.h
         src/dsp/TransientShaper.h
         src/engine/Chain.h
         src/engine/GlitchDice.h
@@ -78,6 +80,7 @@ target_sources(SmplBreaks PRIVATE
         src/library/LoopLibrary.h
         src/library/LoopLoader.h
         src/params/Parameters.h
+        src/params/Presets.h
         src/ui/Controls.h
         src/ui/SlotView.h
         src/ui/Theme.h

@@ -5,6 +5,7 @@
 #include "engine/Player.h"
 #include "library/LoopLibrary.h"
 #include "params/Parameters.h"
+#include "params/Presets.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -54,6 +55,14 @@ public:
     const library::LoopLibrary& getLibrary() const { return library; }
     void rescanLibrary();
 
+    // --- Presets (message thread). The name of the last loaded or saved preset is kept
+    // with the plug-in state.
+    void loadFactoryPreset (int index);
+    bool loadUserPreset (const juce::File& file);
+    bool saveUserPreset (const juce::String& name); // overwrites a preset of the same name
+    juce::Array<juce::File> getUserPresets() const;
+    juce::String getPresetName() const { return apvts.state.getProperty (presetNameId).toString(); }
+
     // Name of the loop the last step played ("" if none). Message thread.
     juce::String getNowPlaying() const;
 
@@ -88,6 +97,10 @@ public:
     juce::AudioProcessorValueTreeState apvts;
 
 private:
+    static inline const juce::Identifier presetNameId { "presetName" };
+    // Sets every parameter (real units; missing ones go to their default) and the slots.
+    void applyPreset (const juce::String& name, const std::unordered_map<juce::String, float>& values,
+                      const std::array<juce::String, params::numSlots>& loopIds);
     juce::ValueTree slotsTree();
     void requestLoad (int slot);
     void install (int slot, std::unique_ptr<engine::Loop> loop, const juce::String& status);
