@@ -77,6 +77,7 @@ struct Result
 
 int main (int argc, char** argv)
 {
+    std::setvbuf (stdout, nullptr, _IONBF, 0); // every line reaches the log, even if a scenario crashes
     juce::ScopedJuceInitialiser_GUI juceInit;
     const double seconds = argc > 1 ? std::atof (argv[1]) : 10.0;
     constexpr double sr = 48000.0;
