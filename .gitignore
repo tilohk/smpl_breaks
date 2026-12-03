@@ -1,0 +1,11 @@
+build/
+build-*/
+dist/
+cmake-build-*/
+.DS_Store
+.idea/
+tools/.venv/
+__pycache__/
+# Rendered by tools/breakgen (reproducible from the fixed seed); not kept in git.
+assets/factory/
+preview/
