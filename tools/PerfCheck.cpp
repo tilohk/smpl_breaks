@@ -261,7 +261,12 @@ int main (int argc, char** argv)
                 next += period;
             }
         };
-        audio.startRealtimeThread (juce::Thread::RealtimeOptions {}.withPeriodHz (sr / block).withProcessingTimeMs (block / sr * 1000.0 * 0.5));
+        // Linux CI users may not create real-time threads: then use the highest normal priority.
+        if (! audio.startRealtimeThread (juce::Thread::RealtimeOptions {}.withPeriodHz (sr / block).withProcessingTimeMs (block / sr * 1000.0 * 0.5)))
+        {
+            std::printf ("(no real-time thread allowed here: using a high-priority thread)\n");
+            audio.startThread (juce::Thread::Priority::highest);
+        }
         const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32> (seconds * 1000);
         int tick = 0;
         while (juce::Time::getMillisecondCounter() < end)
@@ -280,6 +285,11 @@ int main (int argc, char** argv)
         running = false;
         audio.stopThread (2000);
         editor.reset();
+        if (times.empty())
+        {
+            std::printf ("real time, editor open, knobs moving: the audio thread did not run\n");
+            return 1;
+        }
         double sum = 0.0;
         for (double t : times) sum += t;
         auto sorted = times;
