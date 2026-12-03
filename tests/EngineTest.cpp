@@ -798,7 +798,7 @@ static void testCharacter()
     closed.cutoffHz = 200.0f;
     closed.resonance = 0.5f;
     for (int pos = 0; pos < n; pos += 256)
-        ch.process (sw.data() + pos, nullptr, 256, pos < n / 2 ? open : closed);
+        ch.process (sw.data() + pos, nullptr, std::min (256, n - pos), pos < n / 2 ? open : closed);
     float maxJump = 0.0f;
     for (int i = 1; i < n; ++i)
         maxJump = std::max (maxJump, std::abs (sw[static_cast<size_t> (i)] - sw[static_cast<size_t> (i - 1)]));
@@ -838,7 +838,7 @@ static void testCharacter()
             q.driveType = static_cast<dsp::DriveType> (seg % 3);
             q.filterType = static_cast<dsp::FilterType> ((seg / 3) % 3);
             q.cutoffHz = (seg % 2 == 0) ? 20000.0f : 400.0f; // also drops in and out of bypass
-            chs.process (x.data() + pos, nullptr, 256, q);
+            chs.process (x.data() + pos, nullptr, std::min (256, n - pos), q);
         }
         CHECK (allFinite (x) && maxStep (std::vector<float> (x.begin() + 4800, x.end())) < 1.25f * smooth,
                "switching drive curves, filter types and filter on/off: no clicks (no step steeper than the settings themselves make)");

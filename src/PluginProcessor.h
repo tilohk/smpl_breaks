@@ -11,6 +11,7 @@
 
 #include <array>
 #include <atomic>
+#include <string_view>
 #include <unordered_map>
 #include <memory>
 
@@ -115,7 +116,7 @@ private:
     int choice (const char* pid) const { return juce::roundToInt (param (pid)); }
     bool flag (const char* pid) const { return param (pid) > 0.5f; }
 
-    std::unordered_map<const char*, std::atomic<float>*> paramValues;
+    std::unordered_map<std::string_view, std::atomic<float>*> paramValues; // keyed by content: literal addresses differ between builds
 
     library::LoopLibrary library;
     juce::ThreadPool loadPool { juce::ThreadPoolOptions {}.withThreadName ("smpl_breaks loader").withNumberOfThreads (1) };
