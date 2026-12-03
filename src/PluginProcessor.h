@@ -71,8 +71,11 @@ public:
     // pointer stays valid until the next change message.
     const engine::Loop* getSlotLoopData (int slot) const { return ownedLoops[static_cast<size_t> (slot)].get(); }
 
-    // Puts a random library loop (not the current one) into the slot.
+    // Puts a random library loop (not the current one) into the slot. With "user loops only"
+    // on, it picks only from the user folder (and does nothing if that has no loops).
     void randomiseSlot (int slot);
+    bool getDiceUserOnly() const { return static_cast<bool> (apvts.state.getProperty (diceUserOnlyId, false)); }
+    void setDiceUserOnly (bool on) { apvts.state.setProperty (diceUserOnlyId, on, nullptr); }
 
     // Which slot is sounding and where (0..1 of the loop); -1 if none.
     int getPlayheadSlot (float& position) const;
@@ -99,6 +102,7 @@ public:
 
 private:
     static inline const juce::Identifier presetNameId { "presetName" };
+    static inline const juce::Identifier diceUserOnlyId { "diceUserOnly" }; // kept with the project, not in presets
     // Sets every parameter (real units; missing ones go to their default) and the slots.
     void applyPreset (const juce::String& name, const std::unordered_map<juce::String, float>& values,
                       const std::array<juce::String, params::numSlots>& loopIds);

@@ -29,7 +29,7 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juce;
     if (argc < 2)
     {
-        std::printf ("usage: SmplRenderCheck <out.wav> [hostBpm] [mode 0|1, -1 = keep] [seconds] [loop id|-] [param=value ... preset=N snapshot=ui.png]\n");
+        std::printf ("usage: SmplRenderCheck <out.wav> [hostBpm] [mode 0|1, -1 = keep] [seconds] [loop id|-] [param=value ... preset=N dice=N diceuseronly=1 snapshot=ui.png]\n");
         return 2;
     }
     const juce::File out (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
@@ -52,6 +52,13 @@ int main (int argc, char** argv)
             std::printf ("user preset %s\n", proc.loadUserPreset (juce::File (value)) ? "loaded" : "NOT loaded");
         else if (key == "savepreset") // savepreset=name: save the settings so far as a user preset
             std::printf ("saved preset %s: %s\n", value.toRawUTF8(), proc.saveUserPreset (value) ? "ok" : "FAILED");
+        else if (key == "diceuseronly") // diceuseronly=1: the dice pick only user-folder loops
+            proc.setDiceUserOnly (value.getIntValue() != 0);
+        else if (key == "dice") // dice=2: roll the dice of slot 2
+        {
+            proc.randomiseSlot (value.getIntValue() - 1);
+            std::printf ("dice slot %d: %s\n", value.getIntValue(), proc.getSlotLoop (value.getIntValue() - 1).toRawUTF8());
+        }
         else if (key == "snapshot")
             snapshot = juce::File::getCurrentWorkingDirectory().getChildFile (value);
         else if (key.startsWith ("slot") && key.length() == 5) // slot2=factory:... fills another slot

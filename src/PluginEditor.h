@@ -121,6 +121,7 @@ public:
         }
         content.folderButton.onClick = [this] { chooseUserFolder(); };
         content.rescanButton.onClick = [this] { proc.rescanLibrary(); };
+        content.userOnlyButton.onClick = [this] { proc.setDiceUserOnly (content.userOnlyButton.getToggleState()); };
 
         proc.addChangeListener (this);
         refresh();
@@ -153,6 +154,7 @@ private:
         explicit Content (SmplBreaksProcessor& p)
             : s (p.apvts),
               preset (p),
+              userOnlyButton (ui::IconButton::Icon::userLock, "Dice: user loops only"),
               rescanButton (ui::IconButton::Icon::rescan, "Rescan loop folders"),
               mode (s, params::id::mode, { "Slice-sync", "Repitch" }),
               pitch (s, params::id::pitch, "Pitch", true),
@@ -186,6 +188,9 @@ private:
             addAndMakeVisible (preset);
             folderButton.setTooltip (library::LoopLibrary::userDir().getFullPathName());
             addAndMakeVisible (folderButton);
+            userOnlyButton.setClickingTogglesState (true);
+            userOnlyButton.setToggleState (p.getDiceUserOnly(), juce::dontSendNotification);
+            addAndMakeVisible (userOnlyButton);
             addAndMakeVisible (rescanButton);
             title.setText ("smpl_breaks", juce::dontSendNotification);
             title.setFont (ui::titleFont (34.0f));
@@ -271,6 +276,8 @@ private:
             bar.removeFromLeft (20);
             folderButton.setBounds (bar.removeFromLeft (220));
             bar.removeFromLeft (10);
+            userOnlyButton.setBounds (bar.removeFromLeft (32));
+            bar.removeFromLeft (6);
             rescanButton.setBounds (bar.removeFromLeft (32));
             title.setBounds (bar);
 
@@ -420,6 +427,7 @@ private:
         juce::AudioProcessorValueTreeState& s;
         PresetBox preset;
         juce::TextButton folderButton { "User folder..." };
+        ui::IconButton userOnlyButton; // the dice pick only from the user folder
         ui::IconButton rescanButton;
         juce::Label title;
         std::array<std::unique_ptr<ui::SlotView>, params::numSlots> slots;
@@ -462,6 +470,11 @@ private:
             slot.wave.setLoop (proc.getSlotLoopData (i), proc.getSlotStatus (i));
         }
         content.folderButton.setTooltip (library::LoopLibrary::userDir().getFullPathName());
+        bool anyUser = false;
+        for (const auto& e : all)
+            anyUser = anyUser || e.isUser;
+        content.userOnlyButton.setTooltip (anyUser ? "Dice: pick only loops from the user folder"
+                                                   : "Dice: pick only loops from the user folder (it has no loops yet)");
         content.preset.showName();
     }
 
@@ -469,6 +482,8 @@ private:
     {
         const auto m = proc.takeMeters();
         content.meter.push (m.left, m.right, m.limiterGain);
+        if (content.userOnlyButton.getToggleState() != proc.getDiceUserOnly()) // e.g. after the host restored a project
+            content.userOnlyButton.setToggleState (proc.getDiceUserOnly(), juce::dontSendNotification);
         // the cutoff arc shows how far the filter is from open: from the top for LP,
         // from the bottom for HP; BP is never neutral
         const bool lowpass = juce::roundToInt (proc.apvts.getRawParameterValue (params::id::filterType)->load()) == 0;

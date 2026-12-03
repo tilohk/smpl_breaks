@@ -179,7 +179,7 @@ private:
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { dice, rescan };
+    enum class Icon { dice, rescan, userLock };
 
     IconButton (Icon i, const juce::String& tip) : juce::Button (tip), icon (i) { setTooltip (tip); }
 
@@ -188,9 +188,48 @@ public:
         auto r = getLocalBounds().toFloat().reduced (3.0f);
         const float side = juce::jmin (r.getWidth(), r.getHeight());
         r = juce::Rectangle<float> (side, side).withCentre (r.getCentre());
-        const auto ink = down ? colours::accent.darker (0.2f) : (over ? colours::accent : colours::text);
+        // a toggle that is on: accent tile, light ink (like the on state of the pill toggles)
+        const bool on = getClickingTogglesState() && getToggleState();
+        auto ink = down ? colours::accent.darker (0.2f) : (over ? colours::accent : colours::text);
+        auto paper = colours::background;
+        if (on)
+        {
+            paper = down ? colours::accent.darker (0.2f) : (over ? colours::accent.brighter (0.15f) : colours::accent);
+            g.setColour (paper);
+            g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f), 5.0f);
+            ink = colours::surface;
+        }
         g.setColour (ink);
-        if (icon == Icon::dice)
+        if (icon == Icon::userLock)
+        {
+            // a person (head and shoulders) with a small padlock at the bottom right
+            const float stroke = juce::jmax (1.4f, side * 0.07f);
+            const juce::PathStrokeType pen (stroke, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+            const float px = r.getX() + side * 0.40f;
+            const float headR = side * 0.15f;
+            g.drawEllipse (juce::Rectangle<float> (2.0f * headR, 2.0f * headR).withCentre ({ px, r.getY() + side * 0.30f }), stroke);
+            juce::Path shoulders;
+            shoulders.addCentredArc (px, r.getY() + side * 0.88f, side * 0.29f, side * 0.30f, 0.0f,
+                                     -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+            g.strokePath (shoulders, pen);
+
+            const auto body = juce::Rectangle<float> (side * 0.34f, side * 0.26f)
+                                  .withPosition (r.getX() + side * 0.62f, r.getY() + side * 0.70f);
+            const float shackleR = side * 0.10f;
+            const float shackleTop = body.getY() - side * 0.13f;
+            g.setColour (paper); // cut the lock out of the shoulder line
+            g.fillRoundedRectangle (body.expanded (stroke * 1.2f).withTop (shackleTop - stroke * 1.2f), 3.0f);
+            g.setColour (ink);
+            g.fillRoundedRectangle (body, side * 0.05f);
+            juce::Path shackle;
+            shackle.startNewSubPath (body.getCentreX() - shackleR, body.getY());
+            shackle.lineTo (body.getCentreX() - shackleR, shackleTop + shackleR);
+            shackle.addCentredArc (body.getCentreX(), shackleTop + shackleR, shackleR, shackleR, 0.0f,
+                                   -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi);
+            shackle.lineTo (body.getCentreX() + shackleR, body.getY());
+            g.strokePath (shackle, pen);
+        }
+        else if (icon == Icon::dice)
         {
             g.drawRoundedRectangle (r.reduced (1.0f), side * 0.18f, 1.6f);
             const float d = side * 0.13f;

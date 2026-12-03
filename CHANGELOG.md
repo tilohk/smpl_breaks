@@ -5,6 +5,10 @@ and the project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- A user-loops-only toggle (person with a padlock, next to *User folder...*): the dice then pick
+  only loops from your user folder. It is saved with the project, not with presets.
+
 ## [1.0.0] - 2026-12-03
 
 The first release.

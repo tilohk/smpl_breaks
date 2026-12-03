@@ -243,21 +243,15 @@ int SmplBreaksProcessor::getPlayheadSlot (float& position) const
 
 void SmplBreaksProcessor::randomiseSlot (int slot)
 {
-    const auto& all = library.all();
-    if (all.empty())
-        return;
+    const bool userOnly = getDiceUserOnly();
     const auto current = getSlotLoop (slot);
-    if (all.size() == 1)
-    {
-        setSlotLoop (slot, all.front().id);
+    std::vector<const juce::String*> pool;
+    for (const auto& e : library.all())
+        if ((! userOnly || e.isUser) && e.id != current)
+            pool.push_back (&e.id);
+    if (pool.empty()) // nothing else to pick: keep the current loop
         return;
-    }
-    auto& rng = juce::Random::getSystemRandom();
-    juce::String pick;
-    do
-        pick = all[static_cast<size_t> (rng.nextInt (static_cast<int> (all.size())))].id;
-    while (pick == current);
-    setSlotLoop (slot, pick);
+    setSlotLoop (slot, *pool[static_cast<size_t> (juce::Random::getSystemRandom().nextInt (static_cast<int> (pool.size())))]);
 }
 
 juce::AudioProcessorEditor* SmplBreaksProcessor::createEditor()

@@ -90,7 +90,8 @@ files can be copied between machines; loops from your user folder have to be the
 ### Your own loops
 
 *User folder...* picks a folder of WAV, AIFF or FLAC loops (subfolders included); the rescan
-button next to it reads it again. Tempo and hits are detected when a loop is first used, and the
+button next to it reads it again. The person-with-padlock toggle between them makes the dice
+pick only loops from the user folder (saved with the project). Tempo and hits are detected when a loop is first used, and the
 result is cached next to the file (or in the app-support folder if the folder is read-only).
 
 ## Build
